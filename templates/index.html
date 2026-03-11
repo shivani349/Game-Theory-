@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CyberGame — Stackelberg Defense Simulator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ─── FONTS ─────────────────────────────────────────── */
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap');
+
+/* ─── VARIABLES ─────────────────────────────────────── */
+:root {
+  --bg:        #050d18;
+  --bg2:       #0a1628;
+  --panel:     #0e1f35;
+  --panel2:    #112240;
+  --border:    #1a3a5c;
+  --cyan:      #00e5ff;
+  --purple:    #7c3aed;
+  --green:     #00e676;
+  --red:       #ff1744;
+  --yellow:    #ffd740;
+  --white:     #e8f4fd;
+  --muted:     #5a7a99;
+  --text:      #ccd6f6;
+  --font-head: 'Syne', sans-serif;
+  --font-mono: 'Space Mono', monospace;
+  --radius:    8px;
+  --glow-c:    0 0 20px rgba(0,229,255,0.3);
+  --glow-p:    0 0 20px rgba(124,58,237,0.3);
+  --glow-g:    0 0 20px rgba(0,230,118,0.3);
+}
+
+/* ─── RESET ─────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-head);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── GRID BACKGROUND ───────────────────────────────── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none; z-index: 0;
+}
+
+/* ─── LAYOUT ─────────────────────────────────────────── */
+.app { position: relative; z-index: 1; }
+
+header {
+  background: linear-gradient(135deg, var(--bg2) 0%, #0a1f3d 100%);
+  border-bottom: 1px solid var(--border);
+  padding: 18px 32px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.logo {
+  display: flex; align-items: center; gap: 12px;
+}
+.logo-icon {
+  width: 38px; height: 38px;
+  background: linear-gradient(135deg, var(--cyan), var(--purple));
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px;
+}
+.logo-text { font-size: 20px; font-weight: 800; color: var(--white); letter-spacing: -0.5px; }
+.logo-text span { color: var(--cyan); }
+.header-badge {
+  font-family: var(--font-mono); font-size: 11px;
+  color: var(--cyan); background: rgba(0,229,255,0.08);
+  border: 1px solid rgba(0,229,255,0.25);
+  padding: 4px 12px; border-radius: 20px;
+}
+
+.main-grid {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  min-height: calc(100vh - 69px);
+}
+
+/* ─── SIDEBAR ───────────────────────────────────────── */
+.sidebar {
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  padding: 24px 20px;
+  overflow-y: auto;
+}
+.sidebar-section { margin-bottom: 28px; }
+.sidebar-title {
+  font-size: 10px; font-weight: 700; letter-spacing: 2px;
+  color: var(--muted); text-transform: uppercase;
+  margin-bottom: 14px;
+  display: flex; align-items: center; gap: 8px;
+}
+.sidebar-title::after {
+  content: ''; flex: 1; height: 1px; background: var(--border);
+}
+
+/* ─── SERVER CARDS ───────────────────────────────────── */
+.server-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 10px;
+  transition: border-color 0.2s;
+}
+.server-card:hover { border-color: var(--cyan); }
+.server-card-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 10px;
+}
+.server-name {
+  font-weight: 700; font-size: 13px; color: var(--white);
+  display: flex; align-items: center; gap: 8px;
+}
+.server-emoji { font-size: 16px; }
+.btn-remove {
+  background: none; border: none; color: var(--muted);
+  cursor: pointer; font-size: 16px; line-height: 1;
+  transition: color 0.2s;
+}
+.btn-remove:hover { color: var(--red); }
+
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.field-group { display: flex; flex-direction: column; gap: 4px; }
+.field-label {
+  font-family: var(--font-mono); font-size: 9px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1px;
+}
+input[type="text"], input[type="number"] {
+  background: var(--bg); border: 1px solid var(--border);
+  color: var(--white); border-radius: 4px;
+  padding: 6px 8px; font-family: var(--font-mono); font-size: 12px;
+  width: 100%; outline: none; transition: border-color 0.2s;
+}
+input[type="text"]:focus, input[type="number"]:focus {
+  border-color: var(--cyan);
+}
+input[type="range"] {
+  width: 100%; accent-color: var(--cyan);
+  cursor: pointer;
+}
+
+.range-row {
+  display: flex; flex-direction: column; gap: 4px;
+  margin-top: 4px;
+}
+.range-header {
+  display: flex; justify-content: space-between; align-items: center;
+}
+.range-val {
+  font-family: var(--font-mono); font-size: 11px; color: var(--cyan);
+}
+
+/* ─── BUTTONS ───────────────────────────────────────── */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--font-head); font-weight: 700; font-size: 13px;
+  padding: 10px 18px; border-radius: var(--radius);
+  cursor: pointer; border: none; transition: all 0.2s; width: 100%;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--cyan) 0%, #0091ea 100%);
+  color: #000;
+  box-shadow: var(--glow-c);
+}
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 0 30px rgba(0,229,255,0.5); }
+.btn-primary:active { transform: translateY(0); }
+.btn-secondary {
+  background: var(--panel2); color: var(--muted);
+  border: 1px solid var(--border);
+}
+.btn-secondary:hover { border-color: var(--cyan); color: var(--cyan); }
+.btn-danger {
+  background: rgba(255,23,68,0.1); color: var(--red);
+  border: 1px solid rgba(255,23,68,0.3);
+}
+.btn-danger:hover { background: rgba(255,23,68,0.2); }
+
+.btn-row { display: flex; flex-direction: column; gap: 8px; }
+
+/* Budget slider */
+.budget-display {
+  display: flex; justify-content: space-between; margin-bottom: 6px;
+}
+.budget-label { font-size: 12px; color: var(--muted); }
+.budget-val { font-family: var(--font-mono); font-size: 13px; color: var(--yellow); }
+
+/* Rounds selector */
+select {
+  width: 100%; background: var(--bg); border: 1px solid var(--border);
+  color: var(--white); border-radius: 4px;
+  padding: 7px 10px; font-family: var(--font-mono); font-size: 12px;
+  outline: none; cursor: pointer;
+}
+select:focus { border-color: var(--cyan); }
+
+/* ─── DASHBOARD ─────────────────────────────────────── */
+.dashboard {
+  padding: 28px;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 24px;
+}
+
+/* ─── KPI STRIP ─────────────────────────────────────── */
+.kpi-strip {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+}
+.kpi-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  position: relative; overflow: hidden;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.kpi-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: var(--accent-color, var(--cyan));
+}
+.kpi-card:hover { border-color: var(--accent-color, var(--cyan)); box-shadow: var(--glow-c); }
+.kpi-label {
+  font-family: var(--font-mono); font-size: 9px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px;
+}
+.kpi-value {
+  font-size: 28px; font-weight: 800; color: var(--accent-color, var(--cyan));
+  line-height: 1;
+}
+.kpi-sub {
+  font-size: 11px; color: var(--muted); margin-top: 4px;
+}
+
+/* ─── CHARTS GRID ───────────────────────────────────── */
+.charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.chart-card {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px;
+}
+.chart-title {
+  font-size: 13px; font-weight: 700; color: var(--white);
+  margin-bottom: 4px;
+}
+.chart-subtitle {
+  font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+  margin-bottom: 16px;
+}
+.chart-wrap { position: relative; height: 220px; }
+
+/* ─── STRATEGY TABLE ─────────────────────────────────── */
+.table-card {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px;
+}
+.table-title {
+  font-size: 14px; font-weight: 700; color: var(--white); margin-bottom: 16px;
+  display: flex; align-items: center; gap: 10px;
+}
+.badge-best {
+  font-family: var(--font-mono); font-size: 9px;
+  background: rgba(0,230,118,0.15); color: var(--green);
+  border: 1px solid rgba(0,230,118,0.3);
+  padding: 2px 8px; border-radius: 20px;
+}
+.strat-table { width: 100%; border-collapse: collapse; }
+.strat-table th {
+  font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1px;
+  padding: 8px 12px; text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.strat-table td {
+  padding: 12px 12px; font-size: 13px;
+  border-bottom: 1px solid rgba(26,58,92,0.5);
+}
+.strat-table tr:last-child td { border-bottom: none; }
+.strat-table tr.row-stackelberg td { background: rgba(0,230,118,0.04); }
+.strategy-tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: 700; font-size: 12px;
+}
+.strategy-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+}
+.improvement-badge {
+  font-family: var(--font-mono); font-size: 10px;
+  padding: 2px 7px; border-radius: 4px;
+}
+.improvement-pos {
+  background: rgba(0,230,118,0.1); color: var(--green);
+}
+.improvement-neg {
+  background: rgba(255,23,68,0.1); color: var(--red);
+}
+
+/* ─── DEFENSE ALLOCATION ─────────────────────────────── */
+.alloc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.alloc-card {
+  background: var(--panel2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px;
+}
+.alloc-name { font-size: 12px; font-weight: 700; color: var(--white); margin-bottom: 10px; }
+.alloc-bar-bg {
+  height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden;
+  margin-bottom: 6px;
+}
+.alloc-bar { height: 100%; border-radius: 3px; transition: width 0.8s ease; }
+.alloc-stats {
+  display: flex; justify-content: space-between;
+  font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+}
+.alloc-pct { color: var(--cyan); font-weight: 700; }
+
+/* ─── DAMAGE CHART (full width) ──────────────────────── */
+.damage-chart-wrap { position: relative; height: 180px; }
+
+/* ─── EMPTY STATE ────────────────────────────────────── */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100%; min-height: 500px; gap: 16px;
+  color: var(--muted);
+}
+.empty-icon { font-size: 64px; opacity: 0.3; }
+.empty-title { font-size: 22px; font-weight: 700; color: var(--text); }
+.empty-sub { font-size: 14px; color: var(--muted); text-align: center; max-width: 320px; }
+
+/* ─── LOADING ────────────────────────────────────────── */
+.loading-overlay {
+  position: fixed; inset: 0; background: rgba(5,13,24,0.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 999; gap: 20px;
+}
+.loading-overlay.hidden { display: none; }
+.spinner {
+  width: 48px; height: 48px;
+  border: 3px solid var(--border);
+  border-top-color: var(--cyan);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-family: var(--font-mono); font-size: 13px; color: var(--cyan); }
+
+/* ─── TOAST ──────────────────────────────────────────── */
+.toast {
+  position: fixed; bottom: 24px; right: 24px;
+  background: var(--panel2); border: 1px solid var(--green);
+  color: var(--green); font-family: var(--font-mono); font-size: 12px;
+  padding: 12px 20px; border-radius: var(--radius);
+  box-shadow: var(--glow-g);
+  transform: translateY(80px); opacity: 0;
+  transition: all 0.3s ease; z-index: 998;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+
+/* ─── SCROLLBARS ─────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* ─── RESPONSIVE ─────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .main-grid { grid-template-columns: 1fr; }
+  .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+  .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+  .charts-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🛡</div>
+    <div class="logo-text">Cyber<span>Game</span></div>
+  </div>
+  <div class="header-badge">STACKELBERG EQUILIBRIUM SIMULATOR</div>
+</header>
+
+<div class="main-grid">
+
+  <!-- ── SIDEBAR ───────────────────────────────── -->
+  <aside class="sidebar">
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Servers</div>
+      <div id="serverList"></div>
+      <button class="btn btn-secondary" onclick="addServer()" style="margin-top:8px">
+        + Add Server
+      </button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Defense Budget</div>
+      <div class="budget-display">
+        <span class="budget-label">Total allocation</span>
+        <span class="budget-val" id="budgetVal">0.60</span>
+      </div>
+      <input type="range" id="budgetSlider" min="0.1" max="1" step="0.05" value="0.6"
+             oninput="document.getElementById('budgetVal').textContent=parseFloat(this.value).toFixed(2)"/>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Simulation Rounds</div>
+      <select id="roundsSelect">
+        <option value="500">500 rounds</option>
+        <option value="1000" selected>1,000 rounds</option>
+        <option value="2000">2,000 rounds</option>
+        <option value="5000">5,000 rounds</option>
+      </select>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="runSimulation()">
+        ⚡ Run Simulation
+      </button>
+      <button class="btn btn-secondary" onclick="loadDefault()">
+        ↺ Reset to Default
+      </button>
+    </div>
+
+  </aside>
+
+  <!-- ── DASHBOARD ──────────────────────────────── -->
+  <main class="dashboard" id="dashboard">
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">🎮</div>
+      <div class="empty-title">Run a Simulation</div>
+      <div class="empty-sub">Configure your servers and budget, then click <strong>Run Simulation</strong> to compute the Stackelberg equilibrium defense strategy.</div>
+    </div>
+    <div id="results" style="display:none; display:flex; flex-direction:column; gap:24px;"></div>
+  </main>
+
+</div><!-- end main-grid -->
+</div><!-- end app -->
+
+<!-- LOADING -->
+<div class="loading-overlay hidden" id="loader">
+  <div class="spinner"></div>
+  <div class="loading-text">Computing Stackelberg Equilibrium...</div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── STATE ────────────────────────────────────────────
+let servers = [];
+let charts = {};
+const EMOJIS = ["🌐","🗄","🔐","📧","🔌","💾","🖥","📡"];
+const STRATEGY_COLORS = {
+  random:      "#ff1744",
+  pure:        "#ffd740",
+  nash:        "#00e5ff",
+  stackelberg: "#00e676",
+};
+const STRATEGY_LABELS = {
+  random: "Random Defense",
+  pure: "Pure Defense",
+  nash: "Nash Equilibrium",
+  stackelberg: "Stackelberg",
+};
+
+// ─── INIT ──────────────────────────────────────────────
+window.addEventListener("DOMContentLoaded", loadDefault);
+
+async function loadDefault() {
+  const res = await fetch("/api/default_scenario");
+  const data = await res.json();
+  servers = data.servers.map((s, i) => ({
+    ...s, emoji: EMOJIS[i % EMOJIS.length]
+  }));
+  document.getElementById("budgetSlider").value = data.defense_budget;
+  document.getElementById("budgetVal").textContent = data.defense_budget.toFixed(2);
+  renderServerList();
+}
+
+// ─── SERVER LIST ───────────────────────────────────────
+function renderServerList() {
+  const list = document.getElementById("serverList");
+  list.innerHTML = servers.map((s, i) => `
+    <div class="server-card" id="scard-${i}">
+      <div class="server-card-header">
+        <div class="server-name">
+          <span class="server-emoji">${s.emoji}</span>
+          <input type="text" value="${s.name}"
+                 oninput="servers[${i}].name=this.value"
+                 style="background:none;border:none;color:var(--white);font-weight:700;font-size:13px;padding:0;font-family:var(--font-head);width:120px"/>
+        </div>
+        <button class="btn-remove" onclick="removeServer(${i})">×</button>
+      </div>
+      <div class="range-row">
+        <div class="range-header">
+          <span class="field-label">Vulnerability</span>
+          <span class="range-val" id="vuln-val-${i}">${s.vulnerability.toFixed(2)}</span>
+        </div>
+        <input type="range" min="0.05" max="1" step="0.05" value="${s.vulnerability}"
+               oninput="servers[${i}].vulnerability=parseFloat(this.value); document.getElementById('vuln-val-${i}').textContent=parseFloat(this.value).toFixed(2)"/>
+      </div>
+      <div class="range-row" style="margin-top:8px">
+        <div class="range-header">
+          <span class="field-label">Damage Impact</span>
+          <span class="range-val" id="dmg-val-${i}" style="color:var(--red)">${s.damage.toFixed(2)}</span>
+        </div>
+        <input type="range" min="0.05" max="1" step="0.05" value="${s.damage}"
+               style="accent-color:var(--red)"
+               oninput="servers[${i}].damage=parseFloat(this.value); document.getElementById('dmg-val-${i}').textContent=parseFloat(this.value).toFixed(2)"/>
+      </div>
+    </div>
+  `).join("");
+}
+
+function addServer() {
+  if (servers.length >= 8) return showToast("Max 8 servers!", "var(--yellow)");
+  const i = servers.length;
+  servers.push({
+    name: `Server ${i + 1}`,
+    vulnerability: 0.5,
+    damage: 0.5,
+    emoji: EMOJIS[i % EMOJIS.length]
+  });
+  renderServerList();
+}
+
+function removeServer(idx) {
+  if (servers.length <= 2) return showToast("Need at least 2 servers.", "var(--yellow)");
+  servers.splice(idx, 1);
+  renderServerList();
+}
+
+// ─── RUN SIMULATION ────────────────────────────────────
+async function runSimulation() {
+  const budget = parseFloat(document.getElementById("budgetSlider").value);
+  const rounds = parseInt(document.getElementById("roundsSelect").value);
+
+  document.getElementById("loader").classList.remove("hidden");
+
+  try {
+    const res = await fetch("/api/run_simulation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ servers, defense_budget: budget, rounds }),
+    });
+    const data = await res.json();
+    renderDashboard(data);
+    showToast("✓ Simulation complete");
+  } catch (e) {
+    showToast("Error running simulation", "var(--red)");
+    console.error(e);
+  } finally {
+    document.getElementById("loader").classList.add("hidden");
+  }
+}
+
+// ─── RENDER DASHBOARD ──────────────────────────────────
+function renderDashboard(data) {
+  document.getElementById("emptyState").style.display = "none";
+  const container = document.getElementById("results");
+  container.style.display = "flex";
+
+  const r = data.results;
+  const stack = r.stackelberg;
+  const stackAvg = stack.avg_damage;
+  const stackWC  = stack.worst_case_damage;
+  const improvement = r.random.stackelberg_improvement_pct;
+
+  // Destroy old charts
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {};
+
+  container.innerHTML = `
+    <!-- KPI STRIP -->
+    <div class="kpi-strip">
+      <div class="kpi-card" style="--accent-color:var(--green)">
+        <div class="kpi-label">Stackelberg Avg Damage</div>
+        <div class="kpi-value">${stackAvg.toFixed(3)}</div>
+        <div class="kpi-sub">per round (normalized)</div>
+      </div>
+      <div class="kpi-card" style="--accent-color:var(--cyan)">
+        <div class="kpi-label">Worst-Case Damage</div>
+        <div class="kpi-value">${stackWC.toFixed(3)}</div>
+        <div class="kpi-sub">minimax bound</div>
+      </div>
+      <div class="kpi-card" style="--accent-color:var(--yellow)">
+        <div class="kpi-label">Improvement vs Random</div>
+        <div class="kpi-value">${improvement}%</div>
+        <div class="kpi-sub">damage reduction</div>
+      </div>
+      <div class="kpi-card" style="--accent-color:var(--purple)">
+        <div class="kpi-label">Servers Protected</div>
+        <div class="kpi-value">${data.servers.length}</div>
+        <div class="kpi-sub">budget: ${data.budget.toFixed(2)}</div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW 1 -->
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">Strategy Comparison</div>
+        <div class="chart-subtitle">Average damage per round across all strategies</div>
+        <div class="chart-wrap"><canvas id="strategyChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Server Risk Profile</div>
+        <div class="chart-subtitle">Vulnerability × Damage heatmap per server</div>
+        <div class="chart-wrap"><canvas id="riskChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- DEFENSE ALLOCATION -->
+    <div class="table-card">
+      <div class="table-title">
+        Stackelberg Defense Allocation
+        <span class="badge-best">OPTIMAL</span>
+      </div>
+      <div class="alloc-grid" id="allocGrid"></div>
+    </div>
+
+    <!-- STRATEGY TABLE -->
+    <div class="table-card">
+      <div class="table-title">Strategy Performance Breakdown</div>
+      <table class="strat-table">
+        <thead>
+          <tr>
+            <th>Strategy</th>
+            <th>Avg Damage/Round</th>
+            <th>Worst-Case Damage</th>
+            <th>Attack Success Rate</th>
+            <th>Attack Target</th>
+            <th>vs Stackelberg</th>
+          </tr>
+        </thead>
+        <tbody id="stratTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- DAMAGE OVER TIME -->
+    <div class="chart-card">
+      <div class="chart-title">Damage Over Time — All Strategies (${data.rounds} rounds)</div>
+      <div class="chart-subtitle">Cumulative damage accumulation per round</div>
+      <div class="damage-chart-wrap"><canvas id="damageChart"></canvas></div>
+    </div>
+  `;
+
+  renderStrategyChart(r);
+  renderRiskChart(data.servers);
+  renderAllocGrid(data.servers, stack.defense_vector);
+  renderStratTable(r);
+  renderDamageChart(r, data.rounds);
+}
+
+// ─── CHART: Strategy Bar ───────────────────────────────
+function renderStrategyChart(r) {
+  const ctx = document.getElementById("strategyChart").getContext("2d");
+  const strats = ["random","pure","nash","stackelberg"];
+  charts.strategy = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: strats.map(s => STRATEGY_LABELS[s]),
+      datasets: [{
+        data: strats.map(s => r[s].avg_damage),
+        backgroundColor: strats.map(s => STRATEGY_COLORS[s] + "cc"),
+        borderColor: strats.map(s => STRATEGY_COLORS[s]),
+        borderWidth: 2,
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: "#1a3a5c44" }, ticks: { color: "#5a7a99", font: { family: "Space Mono", size: 10 } } },
+        y: { grid: { color: "#1a3a5c44" }, ticks: { color: "#5a7a99", font: { family: "Space Mono", size: 10 } }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+// ─── CHART: Risk Radar ─────────────────────────────────
+function renderRiskChart(servers) {
+  const ctx = document.getElementById("riskChart").getContext("2d");
+  charts.risk = new Chart(ctx, {
+    type: "radar",
+    data: {
+      labels: servers.map(s => s.name),
+      datasets: [
+        {
+          label: "Vulnerability",
+          data: servers.map(s => s.vulnerability),
+          borderColor: "#00e5ff",
+          backgroundColor: "rgba(0,229,255,0.12)",
+          borderWidth: 2, pointBackgroundColor: "#00e5ff",
+        },
+        {
+          label: "Damage",
+          data: servers.map(s => s.damage),
+          borderColor: "#ff1744",
+          backgroundColor: "rgba(255,23,68,0.10)",
+          borderWidth: 2, pointBackgroundColor: "#ff1744",
+        },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: "#5a7a99", font: { family: "Space Mono", size: 10 } } }
+      },
+      scales: {
+        r: {
+          angleLines: { color: "#1a3a5c" },
+          grid: { color: "#1a3a5c" },
+          pointLabels: { color: "#ccd6f6", font: { family: "Syne", size: 11, weight: "700" } },
+          ticks: { display: false },
+          min: 0, max: 1,
+        }
+      }
+    }
+  });
+}
+
+// ─── ALLOC GRID ────────────────────────────────────────
+function renderAllocGrid(servers, defVec) {
+  const grid = document.getElementById("allocGrid");
+  grid.innerHTML = servers.map((s, i) => {
+    const pct = (defVec[i] * 100).toFixed(1);
+    const barColor = defVec[i] > 0.6 ? "var(--green)" : defVec[i] > 0.3 ? "var(--cyan)" : "var(--yellow)";
+    return `
+      <div class="alloc-card">
+        <div class="alloc-name">${s.name}</div>
+        <div class="alloc-bar-bg">
+          <div class="alloc-bar" style="width:${pct}%;background:${barColor}"></div>
+        </div>
+        <div class="alloc-stats">
+          <span>Risk: ${s.risk.toFixed(3)}</span>
+          <span class="alloc-pct">${pct}%</span>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+// ─── STRATEGY TABLE ────────────────────────────────────
+function renderStratTable(r) {
+  const tbody = document.getElementById("stratTableBody");
+  const strats = ["stackelberg","nash","pure","random"];
+  tbody.innerHTML = strats.map(s => {
+    const d = r[s];
+    const isStack = s === "stackelberg";
+    const improv = isStack ? null : d.stackelberg_improvement_pct;
+    const improvHtml = isStack
+      ? `<span class="improvement-badge improvement-pos">BEST</span>`
+      : `<span class="improvement-badge ${improv > 0 ? 'improvement-pos' : 'improvement-neg'}">
+           ${improv > 0 ? '−' : '+'}${Math.abs(improv)}%
+         </span>`;
+
+    return `
+      <tr class="${isStack ? 'row-stackelberg' : ''}">
+        <td>
+          <div class="strategy-tag">
+            <div class="strategy-dot" style="background:${STRATEGY_COLORS[s]}"></div>
+            ${STRATEGY_LABELS[s]}
+          </div>
+        </td>
+        <td style="font-family:var(--font-mono);color:${STRATEGY_COLORS[s]}">${d.avg_damage.toFixed(4)}</td>
+        <td style="font-family:var(--font-mono)">${d.worst_case_damage.toFixed(4)}</td>
+        <td style="font-family:var(--font-mono)">${(d.attack_success_rate * 100).toFixed(1)}%</td>
+        <td style="font-size:12px;color:var(--muted)">${d.best_attack_target}</td>
+        <td>${improvHtml}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+// ─── DAMAGE CHART ──────────────────────────────────────
+function renderDamageChart(r, totalRounds) {
+  const ctx = document.getElementById("damageChart").getContext("2d");
+  const strats = ["random","pure","nash","stackelberg"];
+  const step = Math.max(1, Math.floor(totalRounds / 200));
+
+  const cumulative = (arr) => {
+    let sum = 0;
+    return arr.filter((_, i) => i % step === 0).map(v => (sum += v, +sum.toFixed(4)));
+  };
+
+  const labels = Array.from({length: Math.ceil(totalRounds / step)}, (_, i) => (i + 1) * step);
+
+  charts.damage = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: strats.map(s => ({
+        label: STRATEGY_LABELS[s],
+        data: cumulative(r[s].damage_per_round),
+        borderColor: STRATEGY_COLORS[s],
+        backgroundColor: "transparent",
+        borderWidth: s === "stackelberg" ? 2.5 : 1.5,
+        pointRadius: 0,
+        tension: 0.3,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: "#5a7a99", font: { family: "Space Mono", size: 10 }, boxWidth: 14 } }
+      },
+      scales: {
+        x: {
+          grid: { color: "#1a3a5c44" },
+          ticks: { color: "#5a7a99", font: { family: "Space Mono", size: 9 }, maxTicksLimit: 10 }
+        },
+        y: {
+          grid: { color: "#1a3a5c44" },
+          ticks: { color: "#5a7a99", font: { family: "Space Mono", size: 9 } },
+          beginAtZero: true
+        }
+      }
+    }
+  });
+}
+
+// ─── TOAST ─────────────────────────────────────────────
+function showToast(msg, color = "var(--green)") {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.style.borderColor = color;
+  t.style.color = color;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2800);
+}
+</script>
+</body>
+</html>
